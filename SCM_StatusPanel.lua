@@ -256,7 +256,6 @@ function SmartChatMsg:GetReminderWindowStatus(schedule,now)
         open=now>=picked.start,
         start=picked.start,
         finish=picked.finish,
-        label=picked.row.label,
         text=self:FormatScheduleDateTime(picked.start,schedule).." → "..self:FormatScheduleDateTime(picked.finish,schedule),
     }
 end
