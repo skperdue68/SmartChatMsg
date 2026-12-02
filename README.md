@@ -19,6 +19,8 @@ For easier planning, install and run the addon at least once, exit ESO fully, an
 
 ## Version 3.03
 
+Schedules can also be standalone reminders that repeat at set intervals without an event date; see the guide's Standalone reminders section.
+
 Multiple periods per event provide different timing, frequencies and message pools. Includes recurrence, rotations/cancellations, named important times, time-sensitive one-time notices, availability hours, per-period or shared daily limits, incoming duplicate detection and readable status. See the guide for full settings, examples and screenshot capture placeholders.
 
 Older schedule formats are not loaded or automatically converted. Preserve a backup before updating.

@@ -49,7 +49,9 @@ end
 function SmartChatMsg:GetUpcomingScheduleOccurrences(s,utc,count,futureEventsOnly,includeCancelled)
     if not s or not s.startsAtUtc then return {} end
     utc=utc or GetTimeStamp();count=count or 3
-    local anchor=(s.mode or 'EVENT')=='EVENT' and s.eventAtUtc or s.startsAtUtc
+    -- Event schedules anchor on the event; a reminder anchors on its own
+    -- date and time even when a period window opens on an earlier day.
+    local anchor=s.eventAtUtc or s.startsAtUtc
     local ap=self:GetScheduleParts(anchor,s);local ad=dayNumber(ap)
     local recurrence=s.recurrence or 'NONE';local interval=s.recurrenceInterval or 1
     if recurrence=='NONE' then local o=self:BuildScheduleOccurrence(s,anchor);return o and (includeCancelled or not self:IsScheduleOccurrenceCancelled(s,anchor)) and (futureEventsOnly and o.eventAtUtc>=utc or not futureEventsOnly and o.endsAtUtc>utc) and {o} or {} end

@@ -168,6 +168,7 @@ function S:ValidatePlannerDraft(model)
     end
     if model.runAt=='SCHEDULED' then
         if model.schedule.timelineVersion~=1 then return nil,'Only current Period Timeline schedules can be edited here.' end
+        if model.schedule.mode~='EVENT' then return nil,'This is a standalone reminder; edit it in /scm settings or the web editor.' end
         local c,reason=self:NormalizeSchedule(model.schedule);if not c then return nil,reason end
         for _,row in ipairs(c.reminders) do
             for _,id in ipairs(row.messageIds) do if not ids[id] then return nil,'A period references a missing message.' end end

@@ -141,6 +141,12 @@ Duplicate monitoring recognizes both standard and condensed generated date/time 
 > SCREENSHOT PLACEHOLDER: 13-condensed-format.png — Capture the Use condensed dates and times checkbox and matching preview examples with the option off and on. Show a whole-hour and a nonzero-minute event time.
 
 
+## Standalone reminders (no event)
+
+A schedule can repeat an announcement without advertising an event. In SavedVariables it is a Period Timeline with `mode = "REMINDER"` and `timelineVersion = 1`: `startDate` and `startTime` place the first reminder and anchor the repeat, `recurrence` sets how often it returns, and `reminders` holds the usual periods. Period boundaries are offsets from, or calendar days around, that reminder, so a daily 6–9 PM reminder can prepare a message every 30 minutes. A standalone reminder has no event duration and no event-end cap; an explicit `eventDurationMinutes` is ignored.
+
+The ordinary rules still apply: scheduled sending must be on, and the startup delay, spacing between different scheduled commands, peer cooldowns, availability hours, daily limits and chat safety all affect delivery. The Event Planner (`/scm schedule`) edits event timelines only; edit a standalone reminder in `/scm` or in the web companion.
+
 ## Duplicate detection, cooldowns, and chat safety
 
 Other players' matching announcements update your command/guild cooldowns even when you have not engaged that command. Guild and Officer matches require the correct guild and channel; Zone requires Zone and Group requires Group. Your own incoming messages are excluded from peer detection.
@@ -154,6 +160,7 @@ A busy chat draft is protected. SmartChatMsg prepares an announcement only when 
 /scm opens settings. /scm schedule opens the custom Event Planner. /scm status toggles the status panel. /scm retry restores the latest eligible unsent message from the current UI session, including a pending message still protected by its timeout watcher. You do not have to wait for timeout. Player-edited drafts must be cleared first; normal eligibility and peer cooldown rules remain in effect. /scm resetcooldowns clears stored cooldown/testing history, including daily counts. /scmdebug on and /scmdebug off control debugging.
 /scm send <name> [guild number] requests an extra scheduled message, for example /scm send tours 1. It uses the currently eligible period/pool and normal substitutions. Eligibility, safety, peer suppression and applicable limits still apply; it does not enable a disabled schedule or make an expired period active. Only a confirmed send records a send.
 The status panel groups Auto and Repeat Commands, with collapsible sections. Cards identify Scheduled or On Demand, show activity/state, promotion range, selected period/frequency and sending information. Enable/Disable affects that card's command and guild. Active cards sort first, so disabling may move a card. Next Send is shown only for active entries; a due timestamp includes a countdown and clock time with seconds when applicable.
+A standalone reminder card states its announcement window rather than an event start countdown: the card adds a `Window: <start> → <end>` line, reads `Window closes in …` while a period is open, and reads `Next window in …` between periods instead of claiming the occurrence is complete.
 To test safely, create a short event a few minutes ahead, use a small message pool, and preview each period. Remember the startup delay, any existing daily limit and peer cooldown. Do not expect chat to be posted without Enter. If nothing prepares, inspect status for no eligible messages, a future window, protected chat, startup delay, spacing or a reached limit.
 
 
