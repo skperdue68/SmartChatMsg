@@ -69,7 +69,7 @@ function S:MergeImportedSettings(incoming)
   for guild,source in pairs(guilds) do
    local target=result.commandGuildSettings[id][guild] or {};result.commandGuildSettings[id][guild]=target
    local prior=target.schedule
-   if source.schedule and (source.schedule.timelineVersion~=1 or source.schedule.mode~='EVENT') then return nil,'Unsupported schedule format. Only Period Timeline schedules can be imported; older schedules are not converted.' end
+   if source.schedule and (source.schedule.timelineVersion~=1 or (source.schedule.mode~='EVENT' and source.schedule.mode~='REMINDER')) then return nil,'Unsupported schedule format. Only Period Timeline schedules can be imported; older schedules are not converted.' end
    for _,field in ipairs(options) do target[field]=copy(source[field]) end
    local slot=self:GetGuildSlotByName(guild)
    if slot and target.lastUsedGuildIndex then

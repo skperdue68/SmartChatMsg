@@ -143,13 +143,18 @@ function S:TestMessagePreview(id,phase)
 end
 function S:DescribeTimelineAnchor(a,d)
  if not a then return 'Choose a time' end
- local c=self:NormalizeSchedule(d);if c then local list=self:GetUpcomingScheduleOccurrences(c,GetTimeStamp(),1,true);local at=list[1] and list[1].eventAtUtc or c.eventAtUtc;local value=self:ResolveTimelineAnchor(c,{eventAtUtc=at},a);if value then return self:FormatScheduleDateTime(value,c) end end
+ local anchorName='event'
+ local c=self:NormalizeSchedule(d)
+ if c then
+  if c.mode=='REMINDER' then anchorName='reminder' end
+  local list=self:GetUpcomingScheduleOccurrences(c,GetTimeStamp(),1,true);local at=list[1] and list[1].eventAtUtc or c.eventAtUtc;local value=self:ResolveTimelineAnchor(c,{eventAtUtc=at},a);if value then return self:FormatScheduleDateTime(value,c) end
+ end
  if a.kind=='MARK' then local m=(d.importantTimes or {})[a.name];return m and m.label or 'Choose an important time' end
- if a.kind=='DAY' then return tostring(a.days)..' calendar days from event at '..tostring(a.time) end
+ if a.kind=='DAY' then return tostring(a.days)..' calendar days from '..anchorName..' at '..tostring(a.time) end
  local minutes=tonumber(a.minutes) or 0
- if minutes==0 then return 'Event starts' end
+ if minutes==0 then return anchorName=='reminder' and 'Reminder starts' or 'Event starts' end
  local magnitude=math.abs(minutes);local amount=magnitude%1440==0 and tostring(magnitude/1440)..' days' or magnitude%60==0 and tostring(magnitude/60)..' hours' or tostring(magnitude)..' minutes'
- return amount..(minutes<0 and ' before event' or ' after event')
+ return amount..(minutes<0 and ' before ' or ' after ')..anchorName
 end
 -- Native cards are bounded and scrollable; selecting a card edits one stable row.
 function S:RefreshTimelineCards(control,marks)
@@ -193,11 +198,19 @@ function S:BuildScheduleOptionControls()
  local function active() return draft().timelineVersion==1 end
  local function refresh() dirty(self) end
  -- Retain common event settings; no alternate schedule types or phase pools.
- local clean={};local refs={SCM_EventTimingSubmenu=true,SCM_MonthlyWeekdaySubmenu=true,SCM_FactionRotationSubmenu=true,SCM_EventRotationSubmenu=true,SCM_OccurrenceCancellationSubmenu=true}
+ local clean={};local refs={SCM_MonthlyWeekdaySubmenu=true,SCM_FactionRotationSubmenu=true,SCM_EventRotationSubmenu=true,SCM_OccurrenceCancellationSubmenu=true}
+ -- A standalone reminder has no event: its own date and time is the anchor
+ -- its periods follow, so that is the timing submenu to edit.
+ local reminderMode=self:GetScheduleEditorDraft().mode=='REMINDER'
  for i,c in ipairs(controls) do
   local ref=c.reference or ''
-  if ref=='SCM_EventTimingSubmenu' then local dates={};for n=1,4 do dates[n]=c.controls[n] end;c.controls=dates;c.name='Event date and time';c.disabled=nil end
-  if i<=3 or refs[ref] or ref:match('^SCM_Repeat') or c.name=='Guild timezone' or c.name=='Repeat schedule' or c.name=='Special event pattern' or c.name=='Save and activate' or c.name=='Save disabled' then clean[#clean+1]=c end
+  local keep=i<=3 or refs[ref] or ref:match('^SCM_Repeat') or c.name=='Guild timezone' or c.name=='Repeat schedule' or c.name=='Special event pattern' or c.name=='Save and activate' or c.name=='Save disabled'
+  if ref=='SCM_EventTimingSubmenu' and not reminderMode then
+   local dates={};for n=1,4 do dates[n]=c.controls[n] end;c.controls=dates;c.name='Event date and time';c.disabled=nil;keep=true
+  elseif ref=='SCM_ReminderTimingSubmenu' and reminderMode then
+   local dates={};for n=1,4 do dates[n]=c.controls[n] end;c.controls=dates;c.name='Reminder date and time';c.disabled=nil;keep=true
+  end
+  if keep then clean[#clean+1]=c end
  end
  controls=clean
  for _,c in ipairs(controls) do if c.reference=='SCM_RepeatOptionsSubmenu' then
@@ -272,8 +285,7 @@ function S:BuildScheduleOptionControls()
   setFunc=function(id)for _,r in ipairs(draft().reminders or {}) do if r.id==id then self.scheduleEditor.reminderId=id;self:RefreshSettingsUI();return end end end,
   disabled=function()return #(draft().reminders or {})==0 end}
  local pane={
-  duration,
-  {type='description',text='Keep the actual event date and time above. Add as many reminder periods or one-time milestones as you need. The latest active normal period wins an overlap; one-time milestones keep their own delivery. You always press Enter to send.'},
+  {type='description',text=function() return draft().mode=='EVENT' and 'Keep the actual event date and time above. Add as many reminder periods or one-time milestones as you need. The latest active normal period wins an overlap; one-time milestones keep their own delivery. You always press Enter to send.' or 'This reminder repeats without an event. Its date and time above anchor the repeat; add periods to set the active hours and frequency. You always press Enter to send.' end},
   {type='submenu',name='Important times',controls=named},
   periodSelector,
   {type='description',text='Choose a period above to edit its dates, frequency and message pool below. The list underneath also selects periods and scrolls independently.'},
@@ -283,8 +295,8 @@ function S:BuildScheduleOptionControls()
   {type='button',name='Preview Period Timeline',func=function()
    local c,reason=self:NormalizeSchedule(draft());if not c then self:ShowStatusMessage(reason);return end
    local occurrence=self:GetUpcomingScheduleOccurrences(c,GetTimeStamp(),1,true)[1] or self:BuildScheduleOccurrence(c,c.eventAtUtc)
-   if not occurrence then self:ShowStatusMessage('No event occurrence is available.');return end
-   self:AddLocalChatMessage('[SmartChatMsg] Event: '..self:FormatScheduleDateTime(occurrence.eventAtUtc,c))
+   if not occurrence then self:ShowStatusMessage('No schedule occurrence is available.');return end
+   self:AddLocalChatMessage((c.mode=='REMINDER' and '[SmartChatMsg] Next reminder: ' or '[SmartChatMsg] Event: ')..self:FormatScheduleDateTime(occurrence.eventAtUtc,c))
    for _,r in ipairs(c.reminders) do local first=self:ResolveTimelineAnchor(c,occurrence,r.start);local last=(not r.once or r.onceUntilFinish) and self:ResolveTimelineAnchor(c,occurrence,r.finish)
     self:AddLocalChatMessage(r.label..': '..self:FormatScheduleDateTime(first,c)..(last and ' → '..self:FormatScheduleDateTime(last,c) or ' · Once')..' · '..(r.timeSensitive and 'Time-sensitive' or 'Normal'))
    end
@@ -292,6 +304,7 @@ function S:BuildScheduleOptionControls()
   {type='header',name=function() local r=row();return 'Selected period / '..(r and r.label or 'Choose a period') end},
   field('Period Label','label'),
  }
+ if draft().mode=='EVENT' then table.insert(pane,1,duration) end
  local function append(c) pane[#pane+1]=c end
  local function eventOccurrence()
   local d=draft();local c=self:NormalizeSchedule(d)
@@ -310,7 +323,7 @@ function S:BuildScheduleOptionControls()
   if not target or not at then self:ShowStatusMessage(reason or 'Choose a valid event date and time first.');return end
   local allow=self.scheduleEditor.allowAfterStart and self.scheduleEditor.allowAfterStart[r.id]
   local existing=self:ResolveTimelineAnchor(d,{eventAtUtc=at},r.start)
-  if key=='start' and target>at and not allow and not (existing and existing>at) then self:ShowStatusMessage('Period Starts must be on or before the event. Enable promotion after event starts for underway announcements.');return end
+  if draft().mode=='EVENT' and key=='start' and target>at and not allow and not (existing and existing>at) then self:ShowStatusMessage('Period Starts must be on or before the event. Enable promotion after event starts for underway announcements.');return end
   local other=self:ResolveTimelineAnchor(d,{eventAtUtc=at},r[key=='start' and 'finish' or 'start'])
   if not (r.once and not r.onceUntilFinish) and other and (key=='start' and target>other or key=='finish' and target<other) then self:ShowStatusMessage('Period Stops must be on or after Period Starts.');return end
   local noon=self:ParseScheduleDateTime(date,'12:00 PM','FIRST',d);local p=self:GetScheduleParts(at,d)
@@ -328,8 +341,10 @@ function S:BuildScheduleOptionControls()
    append({type='dropdown',name=title..' '..part,tooltip='Server clock in the guild scheduling timezone, including daylight saving for this date. Period Stops must not be before Period Starts.',choices=choices,getFunc=function()local _,time=boundary(key);local h,m,a=tostring(time):match('^(%d%d?):(%d%d) ([AP]M)$');return ({h or '08',m or '00',a or 'PM'})[index]end,setFunc=function(value)local date,time=boundary(key);local h,m,a=tostring(time):match('^(%d%d?):(%d%d) ([AP]M)$');local parts={h or '08',m or '00',a or 'PM'};parts[index]=value;setBoundary(key,date,parts[1]..':'..parts[2]..' '..parts[3])end,disabled=unavailable})
   end
  end
- append({type='checkbox',name='Allow promotion after event starts',tooltip='Allow underway invitations after the event starts. Set a positive Event duration first; periods stop at the event end unless a closing exception is enabled.',getFunc=function()local r=row();if not r then return false end;local _,_,at=boundary('start');local starts=at and self:ResolveTimelineAnchor(draft(),{eventAtUtc=at},r.start);return (self.scheduleEditor.allowAfterStart or {})[r.id]==true or starts and starts>at or false end,setFunc=function(v)local r=row();if r then self.scheduleEditor.allowAfterStart=self.scheduleEditor.allowAfterStart or {};self.scheduleEditor.allowAfterStart[r.id]=v;refresh()end end,disabled=function()return not row() or not (tonumber(draft().eventDurationMinutes) and tonumber(draft().eventDurationMinutes)>0)end})
- append(rowState);append(flag('Allow a closing announcement after the event ends','allowAfterEventEnd'));append(flag('Send once','once'));append(flag('Send once anytime in this period','onceUntilFinish'));append(self:BuildSchedulingSlider('Repeat Frequency','SCM_PeriodFrequencySlider',1,1440,function()return row() and row().intervalMinutes or 30 end,function(n)if row() then row().intervalMinutes=n;refresh()end end,function(n)return 'Every '..self:FormatSchedulingMinutes(n)end,function()return not row() or row().once end));append(flag('Time-sensitive reminder','timeSensitive'))
+ if draft().mode=='EVENT' then append({type='checkbox',name='Allow promotion after event starts',tooltip='Allow underway invitations after the event starts. Set a positive Event duration first; periods stop at the event end unless a closing exception is enabled.',getFunc=function()local r=row();if not r then return false end;local _,_,at=boundary('start');local starts=at and self:ResolveTimelineAnchor(draft(),{eventAtUtc=at},r.start);return (self.scheduleEditor.allowAfterStart or {})[r.id]==true or starts and starts>at or false end,setFunc=function(v)local r=row();if r then self.scheduleEditor.allowAfterStart=self.scheduleEditor.allowAfterStart or {};self.scheduleEditor.allowAfterStart[r.id]=v;refresh()end end,disabled=function()return not row() or not (tonumber(draft().eventDurationMinutes) and tonumber(draft().eventDurationMinutes)>0)end})
+ append(rowState);append(flag('Allow a closing announcement after the event ends','allowAfterEventEnd'))
+ else append(rowState) end
+ append(flag('Send once','once'));append(flag('Send once anytime in this period','onceUntilFinish'));append(self:BuildSchedulingSlider('Repeat Frequency','SCM_PeriodFrequencySlider',1,1440,function()return row() and row().intervalMinutes or 30 end,function(n)if row() then row().intervalMinutes=n;refresh()end end,function(n)return 'Every '..self:FormatSchedulingMinutes(n)end,function()return not row() or row().once end));append(flag('Time-sensitive reminder','timeSensitive'))
  append({type='description',text='Time-sensitive reminders can bypass ordinary reminder pacing. Lateness allowance is the number of minutes a one-time reminder remains available. Offline or expired milestones are skipped.'})
  append(field('Lateness allowance (minutes)','lateMinutes',true))
  append({type='custom',minHeight=230,maxHeight=230,createFunc=function(c) self:RefreshScheduleMessagePool(c,'TIMELINE') end,refreshFunc=function(c) self:RefreshScheduleMessagePool(c,'TIMELINE') end})

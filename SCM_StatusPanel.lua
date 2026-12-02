@@ -331,7 +331,7 @@ function SmartChatMsg:GetRepeatStatusPanelRows()
                         local displayName=scheduled and (self:GetCommandDisplayName(command) or "Scheduled message") or (self:BuildSlashCommandName(command.name or "command") or "/command")
                         local runAt=self:GetGuildRunAt(command.id,guildName)
                         displayName=displayName..(scheduled and " (Scheduled)" or runAt=="STARTUP" and " (Startup)" or " (On Demand)")
-                        if occurrence and type(occurrence.eventAtUtc)=="number" then
+                        if occurrence and schedule and schedule.mode=="EVENT" and type(occurrence.eventAtUtc)=="number" then
                             displayName=displayName.." "..(occurrence.eventAtUtc>now and ("Starts in "..self:FormatStatusDuration(occurrence.eventAtUtc-now)) or "Started")
                         end
 

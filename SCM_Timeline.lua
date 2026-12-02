@@ -26,7 +26,7 @@ end
 function S:GetTimelineReminderWindow(config,occurrence,row)
  local start=self:ResolveTimelineAnchor(config,occurrence,row.start)
  local finish=row.once and not row.onceUntilFinish and start and start+row.lateMinutes*60 or self:ResolveTimelineAnchor(config,occurrence,row.finish)
- if start and finish and config.eventDurationMinutes~=nil and not row.allowAfterEventEnd then
+ if start and finish and config.mode=='EVENT' and config.eventDurationMinutes~=nil and not row.allowAfterEventEnd then
   local ending=occurrence.eventAtUtc+config.eventDurationMinutes*60
   if not (row.once and start==ending) then finish=math.min(finish,ending) end
  end
@@ -39,12 +39,13 @@ function S:NormalizeSchedule(data)
  local result,reason=normalize(self,candidate)
  if result and type(data.mergedInto)=='string' then result.mergedInto=data.mergedInto end
  if not result or not data.timelineVersion then return result,reason end
- if data.timelineVersion~=1 or result.mode~='EVENT' then return nil,'Unsupported event timeline version or mode.' end
+ if data.timelineVersion~=1 or (result.mode~='EVENT' and result.mode~='REMINDER') then return nil,'Unsupported event timeline version or mode.' end
  result.legacyTimelineBackup=copy(data.legacyTimelineBackup)
- if data.eventDurationMinutes~=nil then
+ -- A standalone reminder has no event, so no event-end cap applies to it.
+ if result.mode=='EVENT' and data.eventDurationMinutes~=nil then
   if not integer(data.eventDurationMinutes,0,5256000) then return nil,'Event duration must be a whole number of minutes, zero or more, or blank.' end
   result.eventDurationMinutes=data.eventDurationMinutes
- end
+ else result.eventDurationMinutes=nil end
  result.timelineVersion=1;result.importantTimes={};result.reminders={};result.timelineUsage={}
  if type(data.reminders)~='table' or data.importantTimes~=nil and type(data.importantTimes)~='table' then return nil,'Choose reminder rows and valid important times.' end
  for key,usage in pairs(type(data.timelineUsage)=='table' and data.timelineUsage or {}) do
