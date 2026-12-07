@@ -235,6 +235,32 @@ function SmartChatMsg:GetScheduleStatusText(commandId,guildName)
     return previousScheduleStatusText(self,commandId,guildName)
 end
 
+-- A standalone reminder has no event to count down to, so its card states the
+-- announcement window it is inside or waiting for instead of a start time.
+function SmartChatMsg:GetReminderWindowStatus(schedule,now)
+    if type(schedule)~="table" or schedule.mode~="REMINDER" or type(schedule.reminders)~="table" then return nil end
+    if not self.GetScheduleOccurrence or not self.GetTimelineReminderWindow then return nil end
+    now=now or GetTimeStamp()
+    local occurrence=self:GetScheduleOccurrence(schedule,now)
+    if not occurrence then return nil end
+    local picked
+    for _,row in ipairs(schedule.reminders) do
+        local start,finish=self:GetTimelineReminderWindow(schedule,occurrence,row)
+        if row.enabled~=false and not row.paused and type(start)=="number" and type(finish)=="number" and finish>now
+            and (not picked or start<picked.start) then
+            picked={start=start,finish=finish,row=row}
+        end
+    end
+    if not picked then return nil end
+    return {
+        open=now>=picked.start,
+        start=picked.start,
+        finish=picked.finish,
+        text=self:FormatScheduleDateTime(picked.start,schedule).." → "..self:FormatScheduleDateTime(picked.finish,schedule),
+    }
+end
+
+
 function SmartChatMsg:GetScheduledCardDetails(commandId,guildName,controlState)
     if controlState=="OFF" then return "Inactive","Off" end
     if not self:IsScheduledSendingEnabled() then return 'Suspended - Scheduled sending OFF','Scheduled sending OFF' end
@@ -246,7 +272,13 @@ function SmartChatMsg:GetScheduledCardDetails(commandId,guildName,controlState)
     local schedule=self:GetGuildSchedule(commandId,guildName)
     local phase=self:GetSchedulePhase(schedule,GetTimeStamp())
     local due=self:GetScheduledDueAt(commandId,guildName,phase)
-    if due==math.huge then return "Active — Complete for this occurrence","No further delivery" end
+    if due==math.huge then
+        local window=self:GetReminderWindowStatus(schedule,GetTimeStamp())
+        if window then
+            return "Active — Waiting for the next window","Next window in "..self:FormatStatusDuration(window.start-GetTimeStamp()),window.start
+        end
+        return "Active — Complete for this occurrence","No further delivery"
+    end
     if pacingAt then return "Active — "..(self.scheduleStartupEndsAt==pacingAt and "Startup delay" or "5-minute pause"),
         self:FormatStatusDuration(math.max(due,pacingAt)-GetTimeStamp()),math.max(due,pacingAt) end
     if due>GetTimeStamp() then return "Active — Cooldown",self:FormatStatusDuration(due-GetTimeStamp()) end
@@ -331,16 +363,22 @@ function SmartChatMsg:GetRepeatStatusPanelRows()
                         local displayName=scheduled and (self:GetCommandDisplayName(command) or "Scheduled message") or (self:BuildSlashCommandName(command.name or "command") or "/command")
                         local runAt=self:GetGuildRunAt(command.id,guildName)
                         displayName=displayName..(scheduled and " (Scheduled)" or runAt=="STARTUP" and " (Startup)" or " (On Demand)")
-                        if occurrence and type(occurrence.eventAtUtc)=="number" then
+                        local reminderWindow=self:GetReminderWindowStatus(schedule,now)
+                        if occurrence and schedule and schedule.mode=="EVENT" and type(occurrence.eventAtUtc)=="number" then
                             displayName=displayName.." "..(occurrence.eventAtUtc>now and ("Starts in "..self:FormatStatusDuration(occurrence.eventAtUtc-now)) or "Started")
+                        elseif reminderWindow then
+                            displayName=displayName.." "..(reminderWindow.open and ("Window closes in "..self:FormatStatusDuration(reminderWindow.finish-now)) or ("Next window in "..self:FormatStatusDuration(reminderWindow.start-now)))
                         end
+                        local promotionText=occurrence and (self:FormatScheduleDateTime(occurrence.startsAtUtc,occurrence).." → "..self:FormatScheduleDateTime(occurrence.endsAtUtc,occurrence)) or nil
+                        if reminderWindow then promotionText=nil end
 
                         table.insert(rows, {
                             commandId = command.id,
                             commandName = command.name or "command",
                             slashCommand = self:BuildSlashCommandName(command.name or "command") or "/command",
                             displayName = displayName,
-                            promotionText = occurrence and (self:FormatScheduleDateTime(occurrence.startsAtUtc,occurrence).." → "..self:FormatScheduleDateTime(occurrence.endsAtUtc,occurrence)) or nil,
+                            promotionText = promotionText,
+                            windowText = reminderWindow and reminderWindow.text or nil,
                             guildName = guildName,
                             channelText = self:GetAutoPopulateChannelStatusText(command.id, guildName),
                             reminderMinutes = reminderMinutes,
@@ -1587,7 +1625,7 @@ function SmartChatMsg:RefreshStatusPanel()
             else
                 row.statusLabel:SetColor(0.82, 0.82, 0.82, 1)
             end
-            row.statusLabel:SetText(string.format("Status: %s", tostring(rowData.statusText))..(rowData.promotionText and "\nPromotion: "..rowData.promotionText or ""))
+            row.statusLabel:SetText(string.format("Status: %s", tostring(rowData.statusText))..(rowData.promotionText and "\nPromotion: "..rowData.promotionText or "")..(rowData.windowText and "\nWindow: "..rowData.windowText or ""))
             row.detailsLabel:SetText(string.format("%s | %s", tostring(rowData.guildName), tostring(rowData.channelText)))
             row.timingLabel:SetText(self:GetRepeatCardTimingText(rowData))
             row.toggleButton:SetText(tostring(rowData.toggleText))
